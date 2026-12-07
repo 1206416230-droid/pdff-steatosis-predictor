@@ -37,7 +37,7 @@ def predict(model, inputs):
     return sigmoid(calibration["intercept"] + calibration["slope"] * math.log(pooled / (1 - pooled)))
 
 
-st.set_page_config(page_title="肝脂肪变概率估算", layout="wide")
+st.set_page_config(page_title="Hepatic Steatosis Probability Calculator", layout="wide")
 st.markdown("""
 <style>
 .stApp {background:#f3f6fb;color:#142541;}
@@ -61,62 +61,62 @@ div[data-testid="stFormSubmitButton"] button {background:#1958ae;border-color:#1
 }
 </style>
 <section class="hero">
-  <h1>肝脂肪变概率估算</h1>
-  <p>输入五项指标，估算 MRI-PDFF ≥ 10% 的概率。</p>
+  <h1>Hepatic Steatosis Probability Calculator</h1>
+  <p>Estimate the probability of significant hepatic steatosis (MRI-PDFF ≥ 10%) using five predictors.</p>
 </section>
 """, unsafe_allow_html=True)
 
 fields = [
-    ("whtr", "腰围身高比", "腰围 ÷ 身高，两者使用相同单位。"),
-    ("alt", "丙氨酸氨基转移酶 ALT（U/L）", None),
-    ("tg", "甘油三酯 TG（mmol/L）", None),
-    ("ldl", "低密度脂蛋白胆固醇 LDL-C（mmol/L）", None),
-    ("fasting_insulin", "空腹胰岛素（μIU/mL）", None),
+    ("whtr", "Waist-to-height ratio (WHtR)", "Waist circumference divided by height, using the same units for both."),
+    ("alt", "Alanine aminotransferase (ALT), U/L", None),
+    ("tg", "Triglycerides (TG), mmol/L", None),
+    ("ldl", "Low-density lipoprotein cholesterol (LDL-C), mmol/L", None),
+    ("fasting_insulin", "Fasting insulin, μIU/mL", None),
 ]
 importance = [
-    ("甘油三酯", 7.7263),
+    ("Triglycerides", 7.7263),
     ("ALT", 7.3733),
-    ("空腹胰岛素", 6.5173),
-    ("腰围身高比", 5.5945),
+    ("Fasting insulin", 6.5173),
+    ("Waist-to-height ratio (WHtR)", 5.5945),
     ("LDL-C", 2.3647),
 ]
-prediction_tab, details_tab = st.tabs(["概率估算", "模型详情"])
+prediction_tab, details_tab = st.tabs(["Prediction", "Model details"])
 with prediction_tab:
     form_column, result_column = st.columns([1, 1.25], gap="medium")
     with form_column, st.form("prediction"):
-        st.subheader("指标输入")
+        st.subheader("Predictor inputs")
         inputs = {
             key: st.number_input(label, min_value=0.0, value=None, format="%.4f", help=help_text)
             for key, label, help_text in fields
         }
-        submitted = st.form_submit_button("估算概率", type="primary", width="stretch")
+        submitted = st.form_submit_button("Calculate probability", type="primary", width="stretch")
         if submitted:
             st.session_state.pop("probability", None)
             if any(value is None or not math.isfinite(value) or value <= 0 for value in inputs.values()):
-                st.error("请为五项指标填写大于 0 的有效数值。")
+                st.error("Enter a valid number greater than zero for each predictor.")
             else:
                 st.session_state.probability = predict(load_model(), inputs)
 
     with result_column:
         with st.container(border=True):
-            st.subheader("估算结果")
+            st.subheader("Predicted probability")
             probability = st.session_state.get("probability")
             if probability is None:
                 st.markdown(
-                    '<div class="result"><p>填写五项指标后，点击「估算概率」查看结果。</p></div>',
+                    '<div class="result"><p>Enter all five predictors, then select Calculate probability.</p></div>',
                     unsafe_allow_html=True,
                 )
             else:
                 st.markdown(
                     f'<div class="result"><strong>{probability:.1%}</strong>'
-                    '<p>MRI-PDFF ≥ 10% 的模型估算概率</p>'
-                    f'<meter min="0" max="1" value="{probability:.6f}" aria-label="估算概率"></meter></div>',
+                    '<p>Estimated probability of MRI-PDFF ≥ 10%</p>'
+                    f'<meter min="0" max="1" value="{probability:.6f}" aria-label="Calculate probability"></meter></div>',
                     unsafe_allow_html=True,
                 )
-            st.caption("研究模型，经单中心内部验证。")
+            st.caption("Research model with single-center internal validation.")
         with st.container(border=True):
-            st.subheader("模型解释")
-            st.caption("验证队列的全局 SHAP 重要性，数值为平均绝对贡献（百分点）。")
+            st.subheader("Model interpretation")
+            st.caption("Global SHAP importance in the internal validation cohort, shown as mean absolute SHAP values in percentage points.")
             rows = [
                 f'<div class="shap-row"><span>{label}</span>'
                 f'<span class="shap-track" aria-hidden="true"><span class="shap-fill" style="width:{value / 8 * 100:.2f}%"></span></span>'
@@ -127,10 +127,10 @@ with prediction_tab:
 
 with details_tab:
     with st.container(border=True):
-        st.subheader("五变量 Logistic 回归")
-        st.write("模型采用五重插补训练，将五个模型的输出汇总并校准。预测结局为 MRI-PDFF ≥ 10%。")
+        st.subheader("Five-predictor logistic regression")
+        st.write("Five logistic regression models were fitted to five imputed training datasets. Their predicted probabilities were averaged and calibrated. The outcome was MRI-PDFF ≥ 10%.")
         train, valid, auc = st.columns(3)
-        train.metric("训练集", "890")
-        valid.metric("内部验证集", "381")
-        auc.metric("验证集 AUC", "0.8527")
-        st.caption("验证集 AUC 的 95% 置信区间为 0.8047–0.8956。")
+        train.metric("Training cohort", "890")
+        valid.metric("Internal validation cohort", "381")
+        auc.metric("Validation AUROC", "0.8527")
+        st.caption("The 95% confidence interval for the validation AUROC was 0.8047–0.8956.")
