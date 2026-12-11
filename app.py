@@ -37,115 +37,63 @@ def predict(model, inputs):
     return sigmoid(calibration["intercept"] + calibration["slope"] * math.log(pooled / (1 - pooled)))
 
 
-st.set_page_config(page_title="Hepatic Steatosis Probability Calculator", layout="wide")
+THRESHOLD = 0.11222002952034
+
+
+def risk_category(probability):
+    if probability >= THRESHOLD:
+        return "elevated", "Elevated risk"
+    return "lower", "Lower risk"
+
+
+st.set_page_config(page_title="Significant hepatic steatosis risk calculator", layout="wide")
 st.markdown("""
 <style>
-.stApp {background:#f3f6fb;color:#142541;}
-.block-container {max-width:1120px;padding-top:3rem;padding-bottom:3rem;}
-.hero {padding:1.55rem 1.8rem;border-radius:20px;background:#16365e;color:#fff;margin-bottom:1.3rem;}
-.hero h1 {font-size:clamp(1.6rem,4vw,2.4rem);color:#fff;margin:0;}
-.hero p {margin:.45rem 0 0;color:#dce9fc;}
-div[data-testid="stForm"],div[data-testid="stVerticalBlockBorderWrapper"] {background:white;border-radius:16px;}
-.result {padding:1.15rem 1.3rem;border-radius:14px;background:#eaf2fe;color:#173b67;}
-.result strong {display:block;font-size:clamp(2rem,7vw,3.8rem);line-height:1.2;color:#1958ae;}
-.result p {margin:.35rem 0 0;}
-.result-ready {padding:0;overflow:hidden;text-align:center;background:#fff;border:1px solid #dce5f1;}
-.result-title {background:#16365e;color:#fff;padding:.8rem;margin:0;font-size:1.2rem;}
-.result-body {padding:1rem;}
-.result-ready strong {color:#142541;}
-.probability-band {display:inline-block;margin:.55rem 0;padding:.3rem .7rem;border-radius:99px;font-weight:650;}
-.band-low {background:#dcecff;}
-.band-intermediate {background:#ffe5a8;}
-.band-high {background:#f8d7dc;}
-.band-scale {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.25rem;margin-top:.85rem;}
-.band-scale span {border:2px solid transparent;border-radius:7px;padding:.3rem .1rem;font-size:clamp(.65rem,2vw,.9rem);}
-.band-scale [aria-current="true"] {border-color:#16365e;font-weight:700;}
-.shap-row {display:grid;grid-template-columns: minmax(6.5rem,1fr) 2fr 3rem;gap:.55rem;align-items:center;margin:.55rem 0;font-size:.85rem;}
-.shap-track {background:#e8eff8;border-radius:5px;height:.52rem;overflow:hidden;}
-.shap-fill {display:block;background:#3478c8;height:100%;border-radius:5px;}
-div[data-testid="stFormSubmitButton"] button {background:#1958ae;border-color:#1958ae;color:white;}
-@media (max-width:600px) {
-  .block-container {padding:2rem .85rem;}
-  .hero {padding:1.1rem;}
-  [data-testid="stHorizontalBlock"] {flex-wrap:wrap;}
-  [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {flex:1 1 100%;min-width:0;}
-  .shap-row {grid-template-columns:minmax(5.5rem,1fr) 1fr 2.8rem;}
-}
+.stApp {background:#eaf0f3;color:#142b39}
+.block-container {max-width:1120px;padding-top:3rem}
+div[data-testid="stForm"] {background:#f7fafb;border-radius:14px}
+div[data-testid="stFormSubmitButton"] button {background:#126764;border-color:#126764;color:white}
+.result {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;
+  min-height:100px;padding:1rem 1.2rem;border-radius:12px;color:#142b39;border:1px solid #dce7ea}
+.result strong {font-size:clamp(2.5rem,5vw,3.7rem);line-height:1;font-variant-numeric:tabular-nums}
+.result.lower {background:#edf8f2;border-color:#a4d5be}
+.result.elevated {background:#fff5e7;border-color:#edc393}
+.risk-label {border-radius:10px;color:white;font-size:1.15rem;font-weight:700;padding:.7rem 1.1rem}
+.lower .risk-label {background:#14624b}
+.elevated .risk-label {background:#8c430b}
 </style>
-<section class="hero">
-  <h1>Hepatic Steatosis Probability Calculator</h1>
-  <p>Estimate the probability of significant hepatic steatosis (MRI-PDFF ≥ 10%) using five predictors.</p>
-</section>
 """, unsafe_allow_html=True)
+st.title("Significant hepatic steatosis risk calculator")
 
-fields = [
-    ("whtr", "Waist-to-height ratio (WHtR)", "Waist circumference divided by height, using the same units for both."),
-    ("alt", "Alanine aminotransferase (ALT), U/L", None),
-    ("tg", "Triglycerides (TG), mmol/L", None),
-    ("ldl", "Low-density lipoprotein cholesterol (LDL-C), mmol/L", None),
-    ("fasting_insulin", "Fasting insulin, μIU/mL", None),
-]
-importance = [
-    ("Triglycerides", 7.7263),
-    ("ALT", 7.3733),
-    ("Fasting insulin", 6.5173),
-    ("Waist-to-height ratio (WHtR)", 5.5945),
-    ("LDL-C", 2.3647),
-]
 form_column, result_column = st.columns([1, 1.25], gap="medium")
 with form_column, st.form("prediction"):
-    st.subheader("Predictor inputs")
-    inputs = {
-        key: st.number_input(label, min_value=0.0, value=None, format="%.4f", help=help_text)
-        for key, label, help_text in fields
-    }
-    submitted = st.form_submit_button("Calculate probability", type="primary", width="stretch")
+    left, right = st.columns(2)
+    with left:
+        whtr = st.number_input("Waist-to-height ratio", min_value=0.0, value=None, format="%.4f")
+        tg = st.number_input("Triglycerides (mmol/L)", min_value=0.0, value=None)
+        insulin = st.number_input("Fasting insulin (μIU/mL)", min_value=0.0, value=None)
+    with right:
+        alt = st.number_input("ALT (U/L)", min_value=0.0, value=None)
+        ldl = st.number_input("LDL-C (mmol/L)", min_value=0.0, value=None)
+        submitted = st.form_submit_button("Calculate risk", type="primary", width="stretch")
     if submitted:
         st.session_state.pop("probability", None)
+        inputs = dict(whtr=whtr, alt=alt, tg=tg, ldl=ldl, fasting_insulin=insulin)
         if any(value is None or not math.isfinite(value) or value <= 0 for value in inputs.values()):
-            st.error("Enter a valid number greater than zero for each predictor.")
+            st.error("Enter a positive number for each measurement.")
         else:
             st.session_state.probability = predict(load_model(), inputs)
 
-with result_column:
-    with st.container(border=True):
-        probability = st.session_state.get("probability")
-        if probability is None:
-            st.subheader("Predicted probability")
-            st.markdown(
-                '<div class="result"><p>Enter all five predictors, then select Calculate probability.</p></div>',
-                unsafe_allow_html=True,
-            )
-        else:
-            percentage = f"{probability:.2%}"
-            displayed_percent = float(percentage[:-1])
-            bands = ("Low", "Intermediate", "High")
-            band = "Low" if displayed_percent < 11.22 else (
-                "Intermediate" if displayed_percent < 75 else "High"
-            )
-            segments = "".join(
-                f'<span class="band-{label.lower()}" aria-current="{str(label == band).lower()}">{label}</span>'
-                for label in bands
-            )
-            st.markdown(
-                '<section class="result result-ready">'
-                '<h2 class="result-title">Predicted probability</h2>'
-                '<div class="result-body">'
-                f'<strong>{percentage}</strong>'
-                f'<span class="probability-band band-{band.lower()}">{band} predicted probability</span>'
-                '<p>Significant hepatic steatosis (MRI-PDFF ≥ 10%)</p>'
-                f'<div class="band-scale" aria-label="Exploratory probability bands">{segments}</div>'
-                '</div></section>',
-                unsafe_allow_html=True,
-            )
-        st.caption("Research model with single-center internal validation.")
-    with st.container(border=True):
-        st.subheader("Model interpretation")
-        st.caption("Global SHAP importance in the internal validation cohort, shown as mean absolute SHAP values in percentage points.")
-        rows = [
-            f'<div class="shap-row"><span>{label}</span>'
-            f'<span class="shap-track" aria-hidden="true"><span class="shap-fill" style="width:{value / 8 * 100:.2f}%"></span></span>'
-            f'<span>{value:.2f}</span></div>'
-            for label, value in importance
-        ]
-        st.markdown("".join(rows), unsafe_allow_html=True)
+with result_column, st.container(border=True):
+    st.subheader("Predicted probability and risk category")
+    probability = st.session_state.get("probability")
+    if probability is None:
+        st.markdown('<div class="result">Enter the five measurements and select Calculate risk.</div>',
+                    unsafe_allow_html=True)
+    else:
+        category, label = risk_category(probability)
+        st.markdown(
+            f'<div class="result {category}" role="status"><strong>{probability:.1%}</strong>'
+            f'<span class="risk-label">{label}</span></div>',
+            unsafe_allow_html=True,
+        )
